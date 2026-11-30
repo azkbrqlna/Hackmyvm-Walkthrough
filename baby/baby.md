@@ -5,7 +5,7 @@
 | Platform | HackMyVM |
 | Machine | Baby |
 | Difficulty | Easy |
-| Services | `22/tcp` OpenSSH 8.4p1 · `80/tcp` Apache 2.4.62, PHP 8.3.19 |
+| Services | `22/tcp` OpenSSH 8.4p1, `80/tcp` Apache 2.4.62, PHP 8.3.19 |
 | Date | 2026-11-30 |
 
 Port 80 runs a PHP file manager that takes uploads with no login. Drop a web shell in there, and we're in as `www-data`. In `/etc/passwd`, the GECOS field of `aaa` gives away the shared password: `root`. It works for `aaa`, `bbb`, and `ccc`. `ccc` can run `/opt/ccc.sh` as root without a password, and that script copies a public key we control into root's `authorized_keys`. After that, root is one SSH command away.
@@ -166,7 +166,7 @@ Two things point at the next step:
 PermitRootLogin yes
 ```
 
-A 69-byte script owned by root and named after `ccc`, and root allowed to log in over SSH. So: grab the password first (§4), then use `ccc`.
+A 69-byte script owned by root and named after `ccc`, and root allowed to log in over SSH. So: grab the password first (step 4), then use `ccc`.
 
 ---
 

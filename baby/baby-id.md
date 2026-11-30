@@ -5,7 +5,7 @@
 | Platform | HackMyVM |
 | Mesin | Baby |
 | Kesulitan | Easy |
-| Layanan | `22/tcp` OpenSSH 8.4p1 · `80/tcp` Apache 2.4.62, PHP 8.3.19 |
+| Layanan | `22/tcp` OpenSSH 8.4p1, `80/tcp` Apache 2.4.62, PHP 8.3.19 |
 | Tanggal | 2026-11-30 |
 
 Di port 80 ada file manager PHP yang nerima upload tanpa login. Jadi kita tinggal taruh web shell, dan langsung masuk sebagai `www-data`. Di `/etc/passwd`, kolom GECOS milik `aaa` nyimpen petunjuk password: `root`. Ternyata password itu kepakai juga buat `aaa`, `bbb`, dan `ccc`. User `ccc` boleh menjalankan `/opt/ccc.sh` sebagai root tanpa password, dan skrip itu nyalin public key kita ke `authorized_keys` milik root. Dari situ tinggal SSH sebagai root.
@@ -166,7 +166,7 @@ Ada dua hal yang menunjuk ke langkah berikutnya:
 PermitRootLogin yes
 ```
 
-`/opt` punya skrip 69 byte milik root yang namanya mengacu ke user `ccc`, dan root boleh login lewat SSH. Jadi urutannya: cari password dulu (§4), baru pakai akun `ccc`.
+`/opt` punya skrip 69 byte milik root yang namanya mengacu ke user `ccc`, dan root boleh login lewat SSH. Jadi urutannya: cari password dulu (langkah 4), baru pakai akun `ccc`.
 
 ---
 
