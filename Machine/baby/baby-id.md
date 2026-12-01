@@ -6,9 +6,12 @@
 | Mesin | Baby |
 | Kesulitan | Easy |
 | Layanan | `22/tcp` OpenSSH 8.4p1, `80/tcp` Apache 2.4.62, PHP 8.3.19 |
+| Kerentanan | Upload tanpa login di file manager PHP custom (CWE-306, CWE-434), tanpa CVE |
 | Tanggal | 2026-11-30 |
 
 Di port 80 ada file manager PHP yang nerima upload tanpa login. Jadi kita tinggal taruh web shell, dan langsung masuk sebagai `www-data`. Di `/etc/passwd`, kolom GECOS milik `aaa` nyimpen petunjuk password: `root`. Ternyata password itu kepakai juga buat `aaa`, `bbb`, dan `ccc`. User `ccc` boleh menjalankan `/opt/ccc.sh` sebagai root tanpa password, dan skrip itu nyalin public key kita ke `authorized_keys` milik root. Dari situ tinggal SSH sebagai root.
+
+Di sini juga gak ada CVE. File manager-nya custom, jadi celahnya ada di login yang gak ada, validasi upload yang gak ada, dan petunjuk password di `/etc/passwd`.
 
 ```mermaid
 flowchart LR
@@ -50,13 +53,13 @@ Set-Cookie: _sfm_xsrf=823ac2272c505dafcc6a857c4a8f7a2f
 Content-Type: text/html; charset=UTF-8
 ```
 
-`_sfm_xsrf` itu token anti-CSRF punya Simple PHP File Manager (John Campbell, MIT). Halamannya kebuka tanpa login.
+`-sI` bikin curl ngirim HEAD request, jadi yang balik cuma header. `_sfm_xsrf` itu token anti-CSRF punya Simple PHP File Manager (John Campbell, MIT). Halamannya kebuka tanpa login.
 
 <img src="ui-web.png" alt="Halaman Simple PHP File Manager di 192.168.1.12" width="100%">
 
 ## 2. Web shell sebagai www-data
 
-File manager-nya nerima file PHP, dan Apache langsung menjalankannya. Simpan file ini sebagai `webshell.php`:
+File manager-nya nerima file PHP, dan Apache langsung menjalankannya. Form upload-nya ngirim `do=upload` dan naruh file di `file_data`, dan token XSRF-nya udah ada di halaman, jadi upload lewat browser cukup buat langkah ini. Simpan file ini sebagai `webshell.php`:
 
 ```php
 <?php
@@ -123,7 +126,7 @@ GECOS itu kolom kelima yang isinya bebas. Di akun `aaa` isinya `pa**wd -> root`,
 
 <img src="passwd-hint.png" alt="Balasan web shell menampilkan /etc/passwd dengan petunjuk aaa" width="100%">
 
-Dari dalam mesin, jalur naik ke root ternyata buntu. `sudo` gak bisa minta password karena gak ada terminal, program SUID (yang berjalan sebagai root) cuma bawaan Debian, dan file yang bisa ditulis oleh `www-data` cuma dua, dua-duanya di folder web.
+Sebelum ninggalin shell, cek jalur lokal yang biasanya nyampe root: hak sudo, binary SUID, file yang bisa ditulis, dan apa pun yang dijalankan root pakai timer. Di sini tiga yang pertama buntu. `sudo` gak bisa minta password karena gak ada terminal, program SUID (yang berjalan sebagai root) cuma bawaan Debian, dan file yang bisa ditulis oleh `www-data` cuma dua, dua-duanya di folder web.
 
 ```bash
 ┌──(nothspec㉿Nothspec)-[~]
@@ -154,7 +157,7 @@ sudo: a password is required
 /var/www/html/index.php
 ```
 
-Ada dua hal yang menunjuk ke langkah berikutnya:
+`grep -v` ngebuang `/proc`, `/sys`, dan `/dev`; mount itu memang bisa ditulis dan cuma nambah noise. Gak ada yang bisa ditulis di luar folder web, jadi pertanyaan berikutnya apa yang root biarin kebuka dengan sengaja. Ada dua hal yang menunjuk ke langkah berikutnya:
 
 ```bash
 ┌──(nothspec㉿Nothspec)-[~]
@@ -221,6 +224,8 @@ aaa@Baby:~$ id
 uid=1001(aaa) gid=1001(aaa) groups=1001(aaa)
 ```
 
+Jalankan `sudo -l` di tiap akun, hasilnya seperti tabel ini.
+
 | User | Password | Hak sudo |
 | --- | --- | --- |
 | `aaa` | `root` | `(ALL) NOPASSWD: /usr/bin/wc` |
@@ -261,6 +266,8 @@ Bikin pasangan kunci dulu. Private key tetap dipegang `ccc`, yang disalin nanti 
 ccc@Baby:~$ mkdir -p ~/.ssh
 ccc@Baby:~$ ssh-keygen -t rsa -b 2048 -N "" -f ~/.ssh/id_rsa
 ```
+
+`-N ""` bikin passphrase kosong biar key bisa dipakai tanpa prompt, dan `-f` nulis ke path yang dibaca skrip.
 
 Jalankan skripnya lagi:
 

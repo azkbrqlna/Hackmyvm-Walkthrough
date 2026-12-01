@@ -6,9 +6,12 @@
 | Machine | Chinese |
 | Difficulty | Easy |
 | Services | `22/tcp` OpenSSH 6.7p1, `80/tcp` Apache 2.4.10 + Drupal 7.57, `111/tcp` rpcbind, `55913/tcp` rpc.statd |
+| Vulnerability | CVE-2018-7600 (Drupalgeddon2), CWE-732 world-writable script run by root cron |
 | Date | 2026-12-01 |
 
 The box sits bridged on the same Wi-Fi as the host, so the router hands out its IP and the address moves between boots. The MAC stays the same. The web root runs Drupal 7.57, which is vulnerable to Drupalgeddon2, so two HTTP requests are enough to run commands as `www-data`. The web folder also holds a hint that points at brute-forcing the login and uploading a module, but the CVE skips all of that. From there, `/opt/task.sh` is world-writable and root runs it every minute from cron, so one line in that file turns `/bin/bash` setuid and both flags fall out.
+
+The web step is CVE-2018-7600. The root step has no CVE; it is CWE-732, a script any local user can write that root cron runs every minute.
 
 ```mermaid
 flowchart LR
@@ -126,7 +129,7 @@ Drupal 7.55, 2017-06-07
 
 <img src="changelog.png" alt="Drupal 7.57 shown in CHANGELOG.txt" width="100%">
 
-The fix for CVE-2018-7600 landed in 7.58, so 7.57 is the last vulnerable release of the 7 line.
+The fix for CVE-2018-7600 landed in 7.58, so 7.57 is the last vulnerable release of the 7 line. That gap is the whole plan: the version is the exploit, and the 7.x form API needs two requests instead of one.
 
 The request most public PoCs send (`element_parents=account/mail/%23value&ajax_form=1&_wrapper_format=drupal_ajax`) is the Drupal 8 path. Against this box it just returns the register form:
 
@@ -238,6 +241,8 @@ The user flag sits next to the web root:
 ---
 
 ## 5. Root via cron and a writable script
+
+With a shell as `www-data`, the next question is what root leaves writable and what it runs on a schedule, so the first stop is `/opt` and the cron table:
 
 ```bash
 ┌──(nothspec㉿Nothspec)-[~]

@@ -6,9 +6,12 @@
 | Mesin | Chinese |
 | Kesulitan | Easy |
 | Layanan | `22/tcp` OpenSSH 6.7p1, `80/tcp` Apache 2.4.10 + Drupal 7.57, `111/tcp` rpcbind, `55913/tcp` rpc.statd |
+| Kerentanan | CVE-2018-7600 (Drupalgeddon2), CWE-732 skrip yang bisa ditulis siapa saja dan dijalankan cron root |
 | Tanggal | 2026-12-01 |
 
 Mesin ini nyambung bridged ke Wi-Fi yang sama dengan host, jadi IP-nya dapat dari DHCP router dan bisa berubah tiap boot. MAC-nya tetap. Web root-nya jalan Drupal 7.57, yang rentan Drupalgeddon2, jadi dua request HTTP sudah cukup buat jalanin perintah sebagai `www-data`. Di folder web ada hint yang ngarah ke brute force login dan upload module, tapi CVE-nya bikin langkah itu gak perlu. Dari situ, `/opt/task.sh` bisa ditulis siapa saja dan root ngejalaninnya tiap menit lewat cron, jadi satu baris di file itu bikin `/bin/bash` setuid dan dua flag-nya kebuka.
+
+Langkah web-nya CVE-2018-7600. Langkah root-nya gak punya CVE, itu CWE-732: skrip yang bisa ditulis user lokal mana pun dan dijalankan cron root tiap menit.
 
 ```mermaid
 flowchart LR
@@ -126,7 +129,7 @@ Drupal 7.55, 2017-06-07
 
 <img src="changelog.png" alt="Drupal 7.57 di CHANGELOG.txt" width="100%">
 
-Patch CVE-2018-7600 baru masuk di 7.58, jadi 7.57 itu rilis 7.x terakhir yang rentan.
+Patch CVE-2018-7600 baru masuk di 7.58, jadi 7.57 itu rilis 7.x terakhir yang rentan. Selisih versi itu yang jadi rencananya: versinya sendiri sudah cukup, dan form API 7.x butuh dua request, bukan satu.
 
 Request yang sering dicomot dari PoC publik (`element_parents=account/mail/%23value&ajax_form=1&_wrapper_format=drupal_ajax`) itu jalur Drupal 8. Kalau ditembak ke mesin ini, hasilnya cuma form register:
 
@@ -238,6 +241,8 @@ Flag user ada di sebelah web root:
 ---
 
 ## 5. Root lewat cron dan skrip yang bisa ditulis
+
+Dengan shell `www-data`, pertanyaan berikutnya apa yang root biarin bisa ditulis dan apa yang root jalanin pakai jadwal, jadi pemberhentian pertama itu `/opt` dan tabel cron:
 
 ```bash
 ┌──(nothspec㉿Nothspec)-[~]
