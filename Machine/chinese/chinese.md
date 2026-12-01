@@ -8,7 +8,7 @@
 | Services | `22/tcp` OpenSSH 6.7p1, `80/tcp` Apache 2.4.10 + Drupal 7.57, `111/tcp` rpcbind, `55913/tcp` rpc.statd |
 | Date | 2026-12-01 |
 
-The box sits bridged on the same Wi-Fi as the host, so the router hands out its IP and the address moves between boots. The MAC does not. The web root runs Drupal 7.57, which is vulnerable to Drupalgeddon2, so two HTTP requests are enough to run commands as `www-data`. The web folder also holds a hint that points at brute-forcing the login and uploading a module, but the CVE skips all of that. From there, `/opt/task.sh` is world-writable and root runs it every minute from cron, so one line in that file turns `/bin/bash` setuid and both flags fall out.
+The box sits bridged on the same Wi-Fi as the host, so the router hands out its IP and the address moves between boots. The MAC stays the same. The web root runs Drupal 7.57, which is vulnerable to Drupalgeddon2, so two HTTP requests are enough to run commands as `www-data`. The web folder also holds a hint that points at brute-forcing the login and uploading a module, but the CVE skips all of that. From there, `/opt/task.sh` is world-writable and root runs it every minute from cron, so one line in that file turns `/bin/bash` setuid and both flags fall out.
 
 ```mermaid
 flowchart LR

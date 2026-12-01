@@ -8,7 +8,7 @@
 | Layanan | `22/tcp` OpenSSH 6.7p1, `80/tcp` Apache 2.4.10 + Drupal 7.57, `111/tcp` rpcbind, `55913/tcp` rpc.statd |
 | Tanggal | 2026-12-01 |
 
-Mesin ini nyolok bridged ke Wi-Fi yang sama dengan host, jadi IP-nya dapat dari DHCP router dan bisa berubah tiap boot. MAC-nya gak. Web root-nya jalan Drupal 7.57, yang rentan Drupalgeddon2, jadi dua request HTTP sudah cukup buat jalanin perintah sebagai `www-data`. Di folder web ada hint yang ngarah ke brute force login dan upload module, tapi CVE-nya bikin langkah itu gak perlu. Dari situ, `/opt/task.sh` bisa ditulis siapa saja dan root ngejalaninnya tiap menit lewat cron, jadi satu baris di file itu bikin `/bin/bash` setuid dan dua flag-nya kebuka.
+Mesin ini nyambung bridged ke Wi-Fi yang sama dengan host, jadi IP-nya dapat dari DHCP router dan bisa berubah tiap boot. MAC-nya tetap. Web root-nya jalan Drupal 7.57, yang rentan Drupalgeddon2, jadi dua request HTTP sudah cukup buat jalanin perintah sebagai `www-data`. Di folder web ada hint yang ngarah ke brute force login dan upload module, tapi CVE-nya bikin langkah itu gak perlu. Dari situ, `/opt/task.sh` bisa ditulis siapa saja dan root ngejalaninnya tiap menit lewat cron, jadi satu baris di file itu bikin `/bin/bash` setuid dan dua flag-nya kebuka.
 
 ```mermaid
 flowchart LR
