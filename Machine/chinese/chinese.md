@@ -9,7 +9,7 @@
 | Vulnerability | CVE-2018-7600 (Drupalgeddon2), CWE-732 world-writable script run by root cron |
 | Date | 2026-12-01 |
 
-The box sits bridged on the same Wi-Fi as the host, so the router hands out its IP and the address moves between boots. The MAC stays the same. The web root runs Drupal 7.57, which is vulnerable to Drupalgeddon2, so two HTTP requests are enough to run commands as `www-data`. The web folder also holds a hint that points at brute-forcing the login and uploading a module, but the CVE skips all of that. From there, `/opt/task.sh` is world-writable and root runs it every minute from cron, so one line in that file turns `/bin/bash` setuid and both flags fall out.
+The box sits bridged on the same Wi-Fi as the host, so the router hands out its IP and the address changes between boots. The MAC stays the same. The web root runs Drupal 7.57, which is vulnerable to Drupalgeddon2, so two HTTP requests are enough to run commands as `www-data`. The web folder also holds a hint that points at brute-forcing the login and uploading a module, but the CVE skips all of that. From there, `/opt/task.sh` is world-writable and root runs it every minute from cron, so one line in that file turns `/bin/bash` setuid and both flags fall out.
 
 The web step is CVE-2018-7600. The root step has no CVE; it is CWE-732, a script any local user can write that root cron runs every minute.
 
@@ -23,7 +23,7 @@ flowchart LR
 
 ## 1. Finding the IP
 
-The guest never shows its address, and it drops ICMP, so ping tells you nothing. ARP is the one thing that still replies, and one line is enough:
+The guest never shows its address, and it drops ICMP, so ping gives no answer. ARP is the one thing that still replies, and one line is enough:
 
 ```powershell
 PS C:\Users\ASUS> Get-NetNeighbor -AddressFamily IPv4 | Where-Object LinkLayerAddress -like '08-00-27*' | Select-Object IPAddress, LinkLayerAddress, State, InterfaceAlias
@@ -37,7 +37,7 @@ IPAddress   LinkLayerAddress  State InterfaceAlias
 
 ## 2. Nmap
 
-The box drops ICMP, so `-Pn` is not optional; without it nmap calls the host down before sending a SYN. Full SYN scan from WSL's root:
+The box drops ICMP, so `-Pn` is not optional; without it, nmap calls the host down before it even sends a SYN. Full SYN scan from WSL's root:
 
 ```bash
 ┌──(nothspec㉿Nothspec)-[~]
@@ -55,7 +55,7 @@ PORT      STATE SERVICE
 Nmap done: 1 IP address (1 host up) scanned in 13.97 seconds
 ```
 
-`55913` has no service name until nmap asks the portmapper. Version detection on all four ports:
+Port `55913` has no service name until nmap asks the portmapper. Version detection covers all four ports:
 
 ```bash
 ┌──(nothspec㉿Nothspec)-[~]
@@ -99,10 +99,10 @@ Nmap done at 2026-12-01 09:03 +0700; 1 IP address (1 host up) scanned in 16.82 s
 
 Four things stand out:
 
-- `OpenSSH 6.7p1` with `deb8u4` is Debian 8 on an Apache 2.4.10 base, so the box is old and version based web exploits are worth a try.
-- Port 80 is Drupal 7, and `robots.txt` lists the usual entry points (`CHANGELOG.txt`, `install.php`, `cron.php`).
-- `55913` is `rpc.statd` (RPC #100024), exposed because `rpcbind` listens. The port is dynamic and only shows up through `rpcinfo`.
-- The page title still says `192.168.226.134`, the address the image was built on. That mismatch belongs to the machine, not a redirect.
+- `OpenSSH 6.7p1` with `deb8u4` points at Debian 8 on an Apache 2.4.10 base, so the box is old and version-based web exploits are worth a try.
+- Port 80 runs Drupal 7, and `robots.txt` lists the usual entry points (`CHANGELOG.txt`, `install.php`, `cron.php`).
+- Port `55913` is `rpc.statd` (RPC #100024), exposed because `rpcbind` listens there. The port is dynamic and only shows up through `rpcinfo`.
+- The page title still says `192.168.226.134`, the address the image was built on. That mismatch comes from the machine itself, not a redirect.
 
 Port 80 serves the Drupal site:
 
@@ -129,9 +129,9 @@ Drupal 7.55, 2017-06-07
 
 <img src="changelog.png" alt="Drupal 7.57 shown in CHANGELOG.txt" width="100%">
 
-The fix for CVE-2018-7600 landed in 7.58, so 7.57 is the last vulnerable release of the 7 line. That gap is the whole plan: the version is the exploit, and the 7.x form API needs two requests instead of one.
+The fix for CVE-2018-7600 landed in 7.58, so 7.57 is the last vulnerable release of the 7 line. That gap is the whole plan: the version itself is the exploit, and the 7.x form API needs two requests instead of one.
 
-The request most public PoCs send (`element_parents=account/mail/%23value&ajax_form=1&_wrapper_format=drupal_ajax`) is the Drupal 8 path. Against this box it just returns the register form:
+The request most public PoCs send (`element_parents=account/mail/%23value&ajax_form=1&_wrapper_format=drupal_ajax`) is the Drupal 8 path. Against this box it returns only the register form:
 
 ```bash
 ┌──(nothspec㉿Nothspec)-[~]
@@ -144,7 +144,7 @@ Both numbers come from `-w`: HTTP 200 and 8466 bytes of HTML, with no command ou
 
 Drupal 7 needs two requests. The first one seeds the `user_pass` form with a render array that carries `#post_render`. The second asks the file AJAX endpoint to render the `name/#value` subtree, which fires the callback.
 
-The runner below does both steps, with no exploit-db or Metasploit:
+The runner below does both steps without exploit-db or Metasploit:
 
 ```python
 #!/usr/bin/env python3
@@ -195,7 +195,7 @@ The form id changes on every run, which is why the runner reads it back from the
 
 ## 4. Shell as www-data
 
-A command channel per request is enough for enumeration, but a webshell is easier. Base64 keeps the PHP tags away from the shell and the URL encoder:
+A command per request is enough for enumeration, but a webshell is easier to use. Base64 keeps the PHP tags away from the shell and the URL encoder:
 
 ```bash
 ┌──(nothspec㉿Nothspec)-[~]
@@ -304,7 +304,7 @@ chinese
 | Flag | Path | Note |
 | --- | --- | --- |
 | User | `/var/www/user.txt` | readable as `www-data`, so the webshell gets it before privesc |
-| Root | `/root/root.txt` | root only, so it needs the setuid shell |
+| Root | `/root/root.txt` | readable by root only, so it needs the setuid shell |
 
 ---
 
@@ -318,4 +318,4 @@ chinese
 | 4 | `rpcbind` and `rpc.statd` exposed on 111 and 55913 | Extra pre-auth surface that a web server does not need | Disable `rpcbind` or block the ports |
 | 5 | Debian 8 base with OpenSSH 6.7p1 | End of life, no security updates | Upgrade the OS |
 
-Two mistakes decide the box: an old Drupal anyone can reach, and a root cron script anyone can write.
+So two mistakes decide the box: an old Drupal anyone can reach, and a root cron script anyone can write.

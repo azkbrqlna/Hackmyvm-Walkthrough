@@ -9,9 +9,9 @@
 | Kerentanan | CVE-2018-7600 (Drupalgeddon2), CWE-732 skrip yang bisa ditulis siapa saja dan dijalankan cron root |
 | Tanggal | 2026-12-01 |
 
-Mesin ini nyambung bridged ke Wi-Fi yang sama dengan host, jadi IP-nya dapat dari DHCP router dan bisa berubah tiap boot. MAC-nya tetap. Web root-nya jalan Drupal 7.57, yang rentan Drupalgeddon2, jadi dua request HTTP sudah cukup buat jalanin perintah sebagai `www-data`. Di folder web ada hint yang ngarah ke brute force login dan upload module, tapi CVE-nya bikin langkah itu gak perlu. Dari situ, `/opt/task.sh` bisa ditulis siapa saja dan root ngejalaninnya tiap menit lewat cron, jadi satu baris di file itu bikin `/bin/bash` setuid dan dua flag-nya kebuka.
+Mesin ini terhubung bridged ke Wi-Fi yang sama dengan host, jadi IP-nya didapat dari DHCP router dan bisa berubah setiap boot. MAC-nya tetap. Web root menjalankan Drupal 7.57, yang rentan terhadap Drupalgeddon2, jadi dua request HTTP sudah cukup untuk menjalankan perintah sebagai `www-data`. Di folder web juga ada hint yang mengarah ke brute force login dan upload module, tetapi CVE-nya membuat langkah itu tidak perlu. Dari sana, `/opt/task.sh` bisa ditulis siapa saja dan root menjalankannya setiap menit lewat cron, jadi satu baris di file itu membuat `/bin/bash` setuid dan kedua flag terbuka.
 
-Langkah web-nya CVE-2018-7600. Langkah root-nya gak punya CVE, itu CWE-732: skrip yang bisa ditulis user lokal mana pun dan dijalankan cron root tiap menit.
+Langkah web-nya adalah CVE-2018-7600. Langkah root-nya tidak punya CVE, itu CWE-732: skrip yang bisa ditulis user lokal mana pun dan dijalankan cron root setiap menit.
 
 ```mermaid
 flowchart LR
@@ -23,7 +23,7 @@ flowchart LR
 
 ## 1. Menemukan IP
 
-IP-nya gak kelihatan di dalam guest, dan mesinnya nolak ICMP, jadi ping gak ngasih apa-apa. ARP satu-satunya yang masih balas, dan satu baris ini cukup:
+IP-nya tidak terlihat dari dalam guest, dan mesinnya menolak ICMP, jadi ping tidak memberi jawaban apa pun. ARP adalah satu-satunya yang masih menjawab, dan satu baris ini sudah cukup:
 
 ```powershell
 PS C:\Users\ASUS> Get-NetNeighbor -AddressFamily IPv4 | Where-Object LinkLayerAddress -like '08-00-27*' | Select-Object IPAddress, LinkLayerAddress, State, InterfaceAlias
@@ -33,11 +33,11 @@ IPAddress   LinkLayerAddress  State InterfaceAlias
 192.168.1.7 08-00-27-0F-F0-15 Stale Wi-Fi 2
 ```
 
-`08:00:27` itu OUI VirtualBox, jadi router dan HP gak ikut kelihatan. `Stale` bukan masalah: cache-nya cuma belum di-refresh, dan paket apa pun ke IP itu bikin statusnya `Reachable`. Kalau habis boot cache-nya bisa kosong, dan satu paket ke subnet sudah cukup buat ngisinya.
+`08:00:27` adalah OUI VirtualBox, jadi router dan HP tidak ikut muncul. Status `Stale` bukan masalah: cache-nya hanya belum di-refresh, dan paket apa pun ke IP itu akan mengubahnya menjadi `Reachable`. Kalau baru boot, cache-nya bisa kosong, dan satu paket ke subnet sudah cukup untuk mengisinya.
 
 ## 2. Nmap
 
-Mesinnya nolak ICMP, jadi `-Pn` wajib. Tanpa itu nmap bilang host-nya mati sebelum ngirim SYN. Scan SYN penuh dari root WSL:
+Mesinnya menolak ICMP, jadi `-Pn` wajib dipakai. Tanpa itu, nmap akan menganggap host mati sebelum sempat mengirim SYN. Scan SYN penuh dari root WSL:
 
 ```bash
 ┌──(nothspec㉿Nothspec)-[~]
@@ -55,7 +55,7 @@ PORT      STATE SERVICE
 Nmap done: 1 IP address (1 host up) scanned in 13.97 seconds
 ```
 
-`55913` belum punya nama service sampai nmap nanya portmapper. Deteksi versi ke keempat port:
+Port `55913` belum punya nama service sampai nmap bertanya ke portmapper. Deteksi versi pada keempat port:
 
 ```bash
 ┌──(nothspec㉿Nothspec)-[~]
@@ -99,10 +99,10 @@ Nmap done at 2026-12-01 09:03 +0700; 1 IP address (1 host up) scanned in 16.82 s
 
 Ada empat hal yang menonjol:
 
-- `OpenSSH 6.7p1` dengan `deb8u4` itu Debian 8 di atas Apache 2.4.10, jadi mesinnya udah tua dan exploit web berbasis versi cukup masuk akal.
-- Port 80 itu Drupal 7, dan `robots.txt` nyebutin titik masuk standarnya (`CHANGELOG.txt`, `install.php`, `cron.php`).
-- `55913` itu `rpc.statd` (RPC #100024), kebuka karena `rpcbind` dengerin. Port-nya dinamis dan cuma ketahuan lewat `rpcinfo`.
-- Judul halamannya masih `192.168.226.134`, alamat tempat image ini dibangun. Mismatch itu dari mesinnya sendiri, bukan redirect.
+- `OpenSSH 6.7p1` dengan `deb8u4` menunjukkan Debian 8 di atas Apache 2.4.10, jadi mesinnya sudah tua dan exploit web berbasis versi cukup masuk akal.
+- Port 80 menjalankan Drupal 7, dan `robots.txt` menyebutkan titik masuk standarnya (`CHANGELOG.txt`, `install.php`, `cron.php`).
+- Port `55913` adalah `rpc.statd` (RPC #100024), terbuka karena `rpcbind` mendengarkan di sana. Port-nya dinamis dan hanya ketahuan lewat `rpcinfo`.
+- Judul halamannya masih `192.168.226.134`, alamat tempat image ini dibangun. Perbedaan itu berasal dari mesinnya sendiri, bukan redirect.
 
 Port 80 menyajikan situs Drupal:
 
@@ -110,7 +110,7 @@ Port 80 menyajikan situs Drupal:
 
 ## 3. Drupal 7.57 jadi RCE
 
-`/CHANGELOG.txt` nyebutin versi persisnya:
+`/CHANGELOG.txt` menyebutkan versi persisnya:
 
 ```bash
 ┌──(nothspec㉿Nothspec)-[~]
@@ -129,9 +129,9 @@ Drupal 7.55, 2017-06-07
 
 <img src="changelog.png" alt="Drupal 7.57 di CHANGELOG.txt" width="100%">
 
-Patch CVE-2018-7600 baru masuk di 7.58, jadi 7.57 itu rilis 7.x terakhir yang rentan. Selisih versi itu yang jadi rencananya: versinya sendiri sudah cukup, dan form API 7.x butuh dua request, bukan satu.
+Patch CVE-2018-7600 baru masuk di 7.58, jadi 7.57 adalah rilis 7.x terakhir yang rentan. Selisih versi itulah yang menjadi rencananya: versinya sendiri sudah cukup, dan form API 7.x membutuhkan dua request, bukan satu.
 
-Request yang sering dicomot dari PoC publik (`element_parents=account/mail/%23value&ajax_form=1&_wrapper_format=drupal_ajax`) itu jalur Drupal 8. Kalau ditembak ke mesin ini, hasilnya cuma form register:
+Request yang sering diambil dari PoC publik (`element_parents=account/mail/%23value&ajax_form=1&_wrapper_format=drupal_ajax`) adalah jalur Drupal 8. Kalau request itu ditembak ke mesin ini, hasilnya hanya form register:
 
 ```bash
 ┌──(nothspec㉿Nothspec)-[~]
@@ -140,11 +140,11 @@ Request yang sering dicomot dari PoC publik (`element_parents=account/mail/%23va
 200 8466
 ```
 
-Dua angka itu dari `-w`: HTTP 200 dan 8466 byte HTML, tanpa output perintah.
+Dua angka itu berasal dari `-w`: HTTP 200 dan 8466 byte HTML, tanpa output perintah.
 
-Drupal 7 butuh dua request. Request pertama nyuntik render array yang bawa `#post_render` ke form `user_pass`. Request kedua minta endpoint AJAX file nge-render subtree `name/#value`, dan callback-nya jalan.
+Drupal 7 membutuhkan dua request. Request pertama menyuntikkan render array yang membawa `#post_render` ke form `user_pass`. Request kedua meminta endpoint AJAX file untuk me-render subtree `name/#value`, dan callback-nya berjalan.
 
-Runner kecil ini ngelakuin dua langkah itu tanpa exploit-db atau Metasploit:
+Runner kecil ini melakukan dua langkah tersebut tanpa exploit-db atau Metasploit:
 
 ```python
 #!/usr/bin/env python3
@@ -170,7 +170,7 @@ def run(cmd):
 run(" ".join(sys.argv[1:]))
 ```
 
-Simpan sebagai `d7.py`, bikin bisa dieksekusi, lalu jalankan:
+Simpan sebagai `d7.py`, buat bisa dieksekusi, lalu jalankan:
 
 ```bash
 ┌──(nothspec㉿Nothspec)-[~]
@@ -189,13 +189,13 @@ chinese
 3.16.0-6-amd64
 ```
 
-Form id-nya berubah tiap jalan, makanya runner-nya baca ulang dari response pertama, bukan hardcode.
+Form id-nya berubah setiap kali dijalankan, makanya runner membaca ulang dari response pertama, bukan hardcode.
 
 ---
 
 ## 4. Shell sebagai www-data
 
-Satu perintah per request cukup buat enumerasi, tapi webshell lebih enak. Base64 ngejaga tag PHP dari shell dan URL encoder:
+Satu perintah per request cukup untuk enumerasi, tetapi webshell lebih nyaman. Base64 menjaga tag PHP dari shell dan URL encoder:
 
 ```bash
 ┌──(nothspec㉿Nothspec)-[~]
@@ -210,9 +210,9 @@ uid=33(www-data) gid=33(www-data) groups=33(www-data)
 chinese
 ```
 
-Semua balasan dibungkus `<pre>`, jadi pembungkusnya gak saya tulis lagi mulai dari sini.
+Semua balasan dibungkus `<pre>`, jadi mulai dari sini pembungkusnya tidak saya tulis lagi.
 
-Folder web juga nyimpen hint bawaan mesinnya:
+Folder web juga menyimpan hint bawaan mesinnya:
 
 ```bash
 ┌──(nothspec㉿Nothspec)-[~]
@@ -226,7 +226,7 @@ Folder web juga nyimpen hint bawaan mesinnya:
 
 <img src="hint-web.png" alt="hint.txt di web root berisi jalur yang dimaksud" width="100%">
 
-Itu jalur yang dimaksud pembuatnya: brute force login, install module dari archive, dapat eksekusi PHP. CVE-nya nyampe ke shell `www-data` yang sama cuma pakai dua request, jadi langkah login-nya gak pernah kejadian.
+Itu jalur yang dimaksud pembuatnya: brute force login, install module dari archive, lalu dapat eksekusi PHP. CVE-nya mencapai shell `www-data` yang sama hanya dengan dua request, jadi langkah login tidak pernah terjadi.
 
 <img src="login-web.png" alt="Halaman login Drupal yang dimaksud hint" width="100%">
 
@@ -242,7 +242,7 @@ Flag user ada di sebelah web root:
 
 ## 5. Root lewat cron dan skrip yang bisa ditulis
 
-Dengan shell `www-data`, pertanyaan berikutnya apa yang root biarin bisa ditulis dan apa yang root jalanin pakai jadwal, jadi yang pertama dicek itu `/opt` dan tabel cron:
+Dengan shell `www-data`, pertanyaan berikutnya adalah apa yang root biarkan bisa ditulis dan apa yang root jalankan sesuai jadwal, jadi yang pertama dicek adalah `/opt` dan tabel cron:
 
 ```bash
 ┌──(nothspec㉿Nothspec)-[~]
@@ -254,7 +254,7 @@ drwxr-xr-x 30 root root 4096 Oct 29 21:02 ..
 * * * * * root /opt/task.sh
 ```
 
-`task.sh` milik root tapi bisa ditulis siapa saja, dan cron ngejalaninnya tiap menit sebagai root. Isi aslinya cuma shebang:
+`task.sh` dimiliki root tetapi bisa ditulis siapa saja, dan cron menjalankannya setiap menit sebagai root. Isi aslinya hanya shebang:
 
 ```bash
 ┌──(nothspec㉿Nothspec)-[~]
@@ -262,7 +262,7 @@ drwxr-xr-x 30 root root 4096 Oct 29 21:02 ..
 #!/bin/bash
 ```
 
-Reverse shell bisa, tapi mesin ini gak butuh itu. Cukup bikin `/bin/bash` setuid:
+Reverse shell memang bisa, tetapi mesin ini tidak membutuhkannya. Cukup buat `/bin/bash` menjadi setuid:
 
 ```bash
 ┌──(nothspec㉿Nothspec)-[~]
@@ -270,7 +270,7 @@ Reverse shell bisa, tapi mesin ini gak butuh itu. Cukup bikin `/bin/bash` setuid
 -rwxrwxrwx 1 root root 31 Dec  1 10:44 /opt/task.sh
 ```
 
-Tunggu cron menit berikutnya, terus cek:
+Tunggu cron berjalan di menit berikutnya, lalu cek:
 
 ```bash
 ┌──(nothspec㉿Nothspec)-[~]
@@ -278,7 +278,7 @@ Tunggu cron menit berikutnya, terus cek:
 -rwsr-sr-x 1 root root 1029624 Nov  6  2016 /bin/bash
 ```
 
-`bash -p` ngejaga privilege setuid, jadi shell-nya root:
+`bash -p` mempertahankan privilege setuid, jadi shell-nya berjalan sebagai root:
 
 ```bash
 ┌──(nothspec㉿Nothspec)-[~]
@@ -303,8 +303,8 @@ chinese
 
 | Flag | Path | Catatan |
 | --- | --- | --- |
-| User | `/var/www/user.txt` | bisa dibaca sebagai `www-data`, jadi webshell sudah dapat sebelum privesc |
-| Root | `/root/root.txt` | cuma root yang bisa baca, jadi butuh shell setuid |
+| User | `/var/www/user.txt` | bisa dibaca sebagai `www-data`, jadi webshell sudah mendapatkannya sebelum privesc |
+| Root | `/root/root.txt` | hanya root yang bisa membacanya, jadi butuh shell setuid |
 
 ---
 
@@ -312,10 +312,10 @@ chinese
 
 | # | Temuan | Dampak | Perbaikan |
 | --- | --- | --- | --- |
-| 1 | Core Drupal ketinggalan di 7.57 | CVE-2018-7600 ngasih eksekusi kode tanpa login | Update ke rilis 7.x terakhir atau pindah dari Drupal 7 |
-| 2 | `/opt/task.sh` bisa ditulis siapa saja dan cron root ngejalaninnya | User lokal mana pun jadi root | `chmod 755`, biarin milik root, dan jangan taruh skrip cron di path yang bisa ditulis |
-| 3 | `hint.txt` di web root nyebutin jalur serangan yang dimaksud | Ngarahin penyerang ke brute force login dan upload module | Jangan simpan catatan di docroot |
-| 4 | `rpcbind` dan `rpc.statd` kebuka di 111 dan 55913 | Tambahan permukaan pre-auth yang gak perlu di web server | Matikan `rpcbind` atau tutup port-nya |
-| 5 | Basis Debian 8 dengan OpenSSH 6.7p1 | End of life, gak ada update keamanan | Upgrade OS |
+| 1 | Core Drupal tertinggal di 7.57 | CVE-2018-7600 memberi eksekusi kode tanpa login | Update ke rilis 7.x terakhir atau pindah dari Drupal 7 |
+| 2 | `/opt/task.sh` bisa ditulis siapa saja dan cron root menjalankannya | User lokal mana pun menjadi root | `chmod 755`, biarkan milik root, dan jangan taruh skrip cron di path yang bisa ditulis |
+| 3 | `hint.txt` di web root menyebutkan jalur serangan yang dimaksud | Mengarahkan penyerang ke brute force login dan upload module | Jangan simpan catatan di docroot |
+| 4 | `rpcbind` dan `rpc.statd` terbuka di 111 dan 55913 | Tambahan permukaan pre-auth yang tidak perlu ada di web server | Matikan `rpcbind` atau tutup port-nya |
+| 5 | Basis Debian 8 dengan OpenSSH 6.7p1 | End of life, tidak ada update keamanan | Upgrade OS |
 
-Dua kesalahan yang nentuin mesin ini bisa diambil alih: Drupal tua yang bisa diakses siapa saja, dan skrip cron root yang bisa ditulis siapa saja.
+Jadi ada dua kesalahan yang menentukan mesin ini bisa diambil alih: Drupal tua yang bisa diakses siapa saja, dan skrip cron root yang bisa ditulis siapa saja.
