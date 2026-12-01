@@ -33,7 +33,7 @@ PORT   STATE SERVICE VERSION
 80/tcp open  http    Werkzeug/3.1.8 Python/3.14.3
 ```
 
-Tiap flag ada gunanya. `-p-` nyisir semua 65535 port, `--open` nyembunyiin port tertutup biar daftarnya kebaca, `--min-rate 3000` bikin cepat, dan `-Pn` matiin host discovery. Yang terakhir itu penting kalau nyerang dari Windows: nmap bakal bilang "host seems down" padahal `ping` dibales, dan tanpa `-Pn` hasilnya kosong. `-sT` dipakai karena Windows gak bisa SYN scan tanpa admin; di Kali, `sudo nmap -sS -Pn -p- --min-rate 3000 192.168.1.14` ngasih hasil sama tapi lebih cepat.
+Tiap flag ada gunanya. `-p-` scan semua 65535 port, `--open` nyembunyiin port tertutup biar daftarnya kebaca, `--min-rate 3000` biar cepat, dan `-Pn` matiin host discovery. Yang terakhir itu penting kalau nyerang dari Windows: nmap bakal bilang "host seems down" padahal `ping` dibales, dan tanpa `-Pn` hasilnya kosong. `-sT` dipakai karena Windows gak bisa SYN scan tanpa admin; di Kali, `sudo nmap -sS -Pn -p- --min-rate 3000 192.168.1.14` ngasih hasil sama tapi lebih cepat.
 
 Cuma dua port yang jawab. 22 butuh kredensial yang belum kita punya, jadi web jadi pintu masuk. Versinya `Werkzeug/3.1.8`, itu server development Flask. App Flask kecil biasanya cuma punya satu dua route, jadi halaman itu sendiri lebih menarik daripada langsung brute force direktori.
 
@@ -204,9 +204,9 @@ Usage: %s [options] [[+line] file]
 Ed is the standard text editor.
 ```
 
-Itu GNU `ed`, editor baris. Editor itu kombinasi buruk buat SUID, karena kerjaannya ya buka dan tulis file.
+Itu GNU `ed`, line editor. Editor itu kombinasi buruk buat SUID, karena kerjaannya ya buka dan tulis file.
 
-Jalan yang paling keliatan itu shell escape, jadi coba itu dulu. `printf` ngalirin dua perintah lewat pipe: `!id` jalanin perintah shell dari dalam `ed`, dan `q` keluar:
+Jalan yang paling keliatan itu shell escape, jadi coba itu dulu. `printf` ngirim dua perintah lewat pipe: `!id` jalanin perintah shell dari dalam `ed`, dan `q` keluar:
 
 ```bash
 1nv151b13@BlindSpot:~$ printf '!id\nq\n' | '/usr/bin/ ' 2>&1
@@ -231,7 +231,7 @@ Nulis juga pakai jalur yang sama. Di `ed`, `a` mulai nambah baris, teksnya menyu
 uid=0(root) gid=0(root) groups=0(root),1(bin),2(daemon),3(sys),4(adm),6(disk),10(wheel),11(floppy),20(dialout),26(tape),27(video)
 ```
 
-`sudo -S` baca password dari standard input, itu sebabnya password-nya dialirin lewat pipe, bukan diketik di prompt. Hapus `/etc/sudoers.d/99-pwn` setelah selesai biar mesinnya balik ke kondisi awal.
+`sudo -S` baca password dari standard input, itu sebabnya password-nya dikirim lewat pipe, bukan diketik di prompt. Hapus `/etc/sudoers.d/99-pwn` setelah selesai biar mesinnya balik ke kondisi awal.
 
 ## 6. Flags
 
@@ -251,4 +251,4 @@ uid=0(root) gid=0(root) groups=0(root),1(bin),2(daemon),3(sys),4(adm),6(disk),10
 | 5 | `/opt/app.py` mode `0777` dan dijalanin service | Siapa pun yang udah masuk box bisa ngubah isi halaman | `chmod 644` dan biarin app-nya milik root |
 | 6 | `/bin/bbsuid` dikirim sebagai binary SUID mode `0111` dengan installer khusus root | Nambah bagian yang bisa diserang tanpa perlu | Hapus helper SUID bikinan sendiri, atau biarin readable dan diaudit |
 
-Mesin ini jatuh gara-gara dua kesalahan kecil: secret yang dikirim di dalam respons HTTP, dan bit SUID yang ketinggalan di text editor dengan nama yang gak ada yang baca.
+Dua kesalahan kecil yang bikin mesin ini bisa diambil alih: secret yang dikirim di body HTTP, dan bit SUID yang ketinggalan di text editor yang namanya cuma spasi.

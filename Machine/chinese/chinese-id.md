@@ -242,7 +242,7 @@ Flag user ada di sebelah web root:
 
 ## 5. Root lewat cron dan skrip yang bisa ditulis
 
-Dengan shell `www-data`, pertanyaan berikutnya apa yang root biarin bisa ditulis dan apa yang root jalanin pakai jadwal, jadi pemberhentian pertama itu `/opt` dan tabel cron:
+Dengan shell `www-data`, pertanyaan berikutnya apa yang root biarin bisa ditulis dan apa yang root jalanin pakai jadwal, jadi yang pertama dicek itu `/opt` dan tabel cron:
 
 ```bash
 ┌──(nothspec㉿Nothspec)-[~]
@@ -318,4 +318,4 @@ chinese
 | 4 | `rpcbind` dan `rpc.statd` kebuka di 111 dan 55913 | Tambahan permukaan pre-auth yang gak perlu di web server | Matikan `rpcbind` atau tutup port-nya |
 | 5 | Basis Debian 8 dengan OpenSSH 6.7p1 | End of life, gak ada update keamanan | Upgrade OS |
 
-Dua kesalahan yang nentuin mesin ini: Drupal tua yang bisa diakses siapa saja, dan skrip cron root yang bisa ditulis siapa saja.
+Dua kesalahan yang nentuin mesin ini bisa diambil alih: Drupal tua yang bisa diakses siapa saja, dan skrip cron root yang bisa ditulis siapa saja.

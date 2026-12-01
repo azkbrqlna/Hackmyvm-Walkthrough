@@ -200,7 +200,7 @@ welcome
 ...
 ```
 
-Terus tebak ke SSH:
+Terus tembak kredensialnya ke SSH:
 
 ```bash
 ┌──(nothspec㉿Nothspec)-[~]
@@ -328,4 +328,4 @@ root@Baby:~# cat /root/root.txt
 | 5 | `PermitRootLogin yes` | Login root pakai kunci bisa dilakukan dari jaringan mana pun | `PermitRootLogin prohibit-password` (atau `no`) dan batasi `AllowUsers` |
 | 6 | User lokal dan aturan sudo tambahan yang gak kepakai (`aaa`, `bbb` dengan `wc` dan `ls`) | Nambah bagian yang bisa diserang | Hapus akun dan aturan sudo yang gak dipakai |
 
-Jalan ke root cuma lewat empat kesalahan kecil: upload tanpa login, petunjuk password di `/etc/passwd`, password yang dipakai berulang, dan skrip sudo yang memasang kunci penyerang untuk root.
+Empat kesalahan kecil yang bikin root bisa diambil: upload tanpa login, petunjuk password di `/etc/passwd`, password yang dipakai berulang, dan skrip sudo yang memasang kunci penyerang untuk root.
