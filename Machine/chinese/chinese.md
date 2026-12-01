@@ -1,4 +1,4 @@
-# HackMyVM: Chinese Write-up
+# Chinese Write-up
 
 | Field | Value |
 | --- | --- |

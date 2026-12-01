@@ -1,4 +1,4 @@
-# HackMyVM: BlindSpot Write-up
+# BlindSpot Write-up
 
 | Field | Value |
 | --- | --- |

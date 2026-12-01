@@ -1,4 +1,4 @@
-# HackMyVM: BlindSpot Write-up (Bahasa Indonesia)
+# BlindSpot Write-up (Bahasa Indonesia)
 
 | Kolom | Nilai |
 | --- | --- |

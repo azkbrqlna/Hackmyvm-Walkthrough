@@ -1,4 +1,4 @@
-# HackMyVM: Baby Write-up
+# Baby Write-up
 
 | Field | Value |
 | --- | --- |

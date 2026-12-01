@@ -1,4 +1,4 @@
-# HackMyVM: Chinese Write-up (Bahasa Indonesia)
+# Chinese Write-up (Bahasa Indonesia)
 
 | Kolom | Nilai |
 | --- | --- |

@@ -1,4 +1,4 @@
-# HackMyVM: Baby Write-up (Bahasa Indonesia)
+# Baby Write-up (Bahasa Indonesia)
 
 | Kolom | Nilai |
 | --- | --- |
