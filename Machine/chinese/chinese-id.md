@@ -9,13 +9,13 @@
 | Kerentanan | CVE-2018-7600 (Drupalgeddon2), CWE-732 skrip yang bisa ditulis siapa saja dan dijalankan cron root |
 | Tanggal | 2026-12-01 |
 
-Mesin ini terhubung bridged ke Wi-Fi yang sama dengan host, jadi IP-nya didapat dari DHCP router dan bisa berubah setiap boot. MAC-nya tetap. Web root menjalankan Drupal 7.57, yang rentan terhadap Drupalgeddon2, jadi dua request HTTP sudah cukup untuk menjalankan perintah sebagai `www-data`. Di folder web juga ada hint yang mengarah ke brute force login dan upload module, tetapi CVE-nya membuat langkah itu tidak perlu. Dari sana, `/opt/task.sh` bisa ditulis siapa saja dan root menjalankannya setiap menit lewat cron, jadi satu baris di file itu membuat `/bin/bash` setuid dan kedua flag terbuka.
+Mesin ini terhubung bridged ke Wi-Fi yang sama dengan Kali, jadi IP-nya didapat dari DHCP router dan bisa berubah setiap boot. Web root menjalankan Drupal 7.57, yang rentan terhadap Drupalgeddon2, jadi dua request HTTP sudah cukup untuk menjalankan perintah sebagai `www-data`. Di folder web juga ada hint yang mengarah ke brute force login dan upload module, tetapi CVE-nya membuat langkah itu tidak perlu. Dari sana, `/opt/task.sh` bisa ditulis siapa saja dan root menjalankannya setiap menit lewat cron, jadi satu baris di file itu membuat `/bin/bash` setuid dan kedua flag terbuka.
 
 Langkah web-nya adalah CVE-2018-7600. Langkah root-nya tidak punya CVE, itu CWE-732: skrip yang bisa ditulis user lokal mana pun dan dijalankan cron root setiap menit.
 
 ```mermaid
 flowchart LR
-    A["Wi-Fi 2<br/>192.168.1.5/24"] -->|"ARP"| B["192.168.1.7<br/>Drupal 7.57"]
+    A["Wi-Fi 2<br/>192.168.1.5/24"] -->|"nmap /24 -p22"| B["192.168.1.7<br/>Drupal 7.57"]
     B -->|"seed user_pass<br/>lalu render name/#value"| C["www-data<br/>webshell.php"]
     C -->|"task.sh bisa ditulis<br/>cron jalan sebagai root"| D["/bin/bash setuid"]
     D --> E["root"]
@@ -23,21 +23,22 @@ flowchart LR
 
 ## 1. Menemukan IP
 
-IP-nya tidak terlihat dari dalam guest, dan mesinnya menolak ICMP, jadi ping tidak memberi jawaban apa pun. ARP adalah satu-satunya yang masih menjawab, dan satu baris ini sudah cukup:
+Mesin ini terhubung bridged ke Wi-Fi yang sama dengan Kali, jadi IP-nya didapat dari DHCP router dan bisa berubah setiap boot. Alamatnya tidak ditampilkan di konsol mesin, dan mesin menolak ICMP, jadi ping tidak memberi jawaban. Cara yang dipakai di sini adalah memindai seluruh subnet pada port 22 dari Kali.
 
-```powershell
-PS C:\Users\ASUS> Get-NetNeighbor -AddressFamily IPv4 | Where-Object LinkLayerAddress -like '08-00-27*' | Select-Object IPAddress, LinkLayerAddress, State, InterfaceAlias
+Karena mesin menolak ICMP, `-Pn` dipakai supaya hasilnya tidak bergantung pada probe discovery. `-n` mencegah reverse DNS, dan `--open` membuat nmap hanya mencetak host yang port 22-nya terbuka:
 
-IPAddress   LinkLayerAddress  State InterfaceAlias
----------   ----------------  ----- --------------
-192.168.1.7 08-00-27-0F-F0-15 Stale Wi-Fi 2
+```bash
+┌──(nothspec㉿Nothspec)-[~]
+└─$ sudo nmap -Pn -n -p22 --open 192.168.1.0/24
 ```
 
-`08:00:27` adalah OUI VirtualBox, jadi router dan HP tidak ikut muncul. Status `Stale` bukan masalah: cache-nya hanya belum di-refresh, dan paket apa pun ke IP itu akan mengubahnya menjadi `Reachable`. Kalau baru boot, cache-nya bisa kosong, dan satu paket ke subnet sudah cukup untuk mengisinya.
+Blok yang cocok berisi baris `Nmap scan report for 192.168.1.7` dan baris port yang menunjukkan `22/tcp open`. Setelah IP-nya ketemu, langkah 2 memindai seluruh port di alamat itu.
+
+`--open` sudah menyaring host yang port 22-nya tertutup. Kalau tetap ingin memakai `grep`, pola `22/tcp open` cukup diberi konteks dua atau tiga baris (`-B 2` atau `-B 3`), bukan lima, karena konteks lima baris bisa ikut menarik baris penutup host sebelumnya.
 
 ## 2. Nmap
 
-Mesinnya menolak ICMP, jadi `-Pn` wajib dipakai. Tanpa itu, nmap akan menganggap host mati sebelum sempat mengirim SYN. Scan SYN penuh dari root WSL:
+Mesin ini menolak ICMP, jadi `-Pn` dipakai supaya scan tidak bergantung pada probe discovery. Tanpa `-Pn`, nmap masih bisa menemukan host lewat probe TCP ke port 80 dan 443, tetapi hasilnya bergantung pada port yang kebetulan terbuka. Scan SYN penuh dari Kali:
 
 ```bash
 ┌──(nothspec㉿Nothspec)-[~]

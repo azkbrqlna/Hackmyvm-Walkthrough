@@ -9,13 +9,13 @@
 | Vulnerability | CVE-2018-7600 (Drupalgeddon2), CWE-732 world-writable script run by root cron |
 | Date | 2026-12-01 |
 
-The box sits bridged on the same Wi-Fi as the host, so the router hands out its IP and the address changes between boots. The MAC stays the same. The web root runs Drupal 7.57, which is vulnerable to Drupalgeddon2, so two HTTP requests are enough to run commands as `www-data`. The web folder also holds a hint that points at brute-forcing the login and uploading a module, but the CVE skips all of that. From there, `/opt/task.sh` is world-writable and root runs it every minute from cron, so one line in that file turns `/bin/bash` setuid and both flags fall out.
+The box is bridged on the same Wi-Fi as Kali, so the router hands out its IP and the address changes between boots. The web root runs Drupal 7.57, which is vulnerable to Drupalgeddon2, so two HTTP requests are enough to run commands as `www-data`. The web folder also holds a hint that points at brute-forcing the login and uploading a module, but the CVE skips all of that. From there, `/opt/task.sh` is world-writable and root runs it every minute from cron, so one line in that file turns `/bin/bash` setuid and both flags fall out.
 
 The web step is CVE-2018-7600. The root step has no CVE; it is CWE-732, a script any local user can write that root cron runs every minute.
 
 ```mermaid
 flowchart LR
-    A["Wi-Fi 2<br/>192.168.1.5/24"] -->|"ARP"| B["192.168.1.7<br/>Drupal 7.57"]
+    A["Wi-Fi 2<br/>192.168.1.5/24"] -->|"nmap /24 -p22"| B["192.168.1.7<br/>Drupal 7.57"]
     B -->|"seed user_pass<br/>then render name/#value"| C["www-data<br/>webshell.php"]
     C -->|"task.sh world-writable<br/>cron runs as root"| D["/bin/bash setuid"]
     D --> E["root"]
@@ -23,21 +23,22 @@ flowchart LR
 
 ## 1. Finding the IP
 
-The guest never shows its address, and it drops ICMP, so ping gives no answer. ARP is the one thing that still replies, and one line is enough:
+The box is bridged to the same Wi-Fi as Kali, so the router hands out its IP and the address changes between boots. The console does not display the address, and the box drops ICMP, so ping gives no answer. The method used here is a scan of the whole subnet on port 22 from Kali.
 
-```powershell
-PS C:\Users\ASUS> Get-NetNeighbor -AddressFamily IPv4 | Where-Object LinkLayerAddress -like '08-00-27*' | Select-Object IPAddress, LinkLayerAddress, State, InterfaceAlias
+Because the box drops ICMP, `-Pn` keeps the scan independent of the discovery probes. `-n` skips reverse DNS, and `--open` makes nmap print only hosts with port 22 open:
 
-IPAddress   LinkLayerAddress  State InterfaceAlias
----------   ----------------  ----- --------------
-192.168.1.7 08-00-27-0F-F0-15 Stale Wi-Fi 2
+```bash
+┌──(nothspec㉿Nothspec)-[~]
+└─$ sudo nmap -Pn -n -p22 --open 192.168.1.0/24
 ```
 
-`08:00:27` is the VirtualBox OUI, so the router and the phones never show up. `Stale` is not a problem: the cache just has not been refreshed, and any packet to that IP flips it to `Reachable`. On a fresh boot the cache can be empty, and one packet to the subnet fills it.
+The matching block contains the line `Nmap scan report for 192.168.1.7` and a port line showing `22/tcp open`. Once the IP is found, step 2 scans every port on that address.
+
+`--open` already filters out hosts whose port 22 is closed. If you still want `grep`, give the `22/tcp open` pattern two or three lines of context (`-B 2` or `-B 3`) instead of five, because five lines can pull in the closing lines of the previous host.
 
 ## 2. Nmap
 
-The box drops ICMP, so `-Pn` is not optional; without it, nmap calls the host down before it even sends a SYN. Full SYN scan from WSL's root:
+The box drops ICMP, so `-Pn` keeps the scan independent of the discovery probes. Without `-Pn`, nmap can still find the host through TCP probes to ports 80 and 443, but the result then depends on which ports happen to be open. Full SYN scan from Kali:
 
 ```bash
 ┌──(nothspec㉿Nothspec)-[~]
