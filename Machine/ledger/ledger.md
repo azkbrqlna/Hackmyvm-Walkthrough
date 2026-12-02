@@ -11,7 +11,7 @@
 
 Port 5000 runs a Flask app called SimpleLedger that wraps the `hledger 1.32.3` accounting CLI. The page has two forms: a CSV upload and a balance report. The filename from the upload form is inserted verbatim into a command string run with `subprocess.run(..., shell=True)`, so a single `;` in the filename is enough to run commands as `www-data`. The report route does not share the flaw because it uses an argument list and a regex.
 
-From `www-data`, `/etc/passwd` shows a user named `finance` with a `700` home. The journal, the rules file, and the crontab hold no password. The way to root comes from `/usr/local/bin/ledger-archiver`, a SUID binary that copies a source file to a destination without checking either path. That binary copies `user.txt` and `/root/root.txt` as root.
+From `www-data`, `/etc/passwd` shows a user named `finance` with a `700` home. `company.journal`, `default.rules`, and the crontab hold no password. The way to root comes from `/usr/local/bin/ledger-archiver`, a SUID binary that copies a source file to a destination without checking either path. That binary copies `user.txt` and `/root/root.txt` as root.
 
 This path uses no CVE. Both weaknesses are ordinary mistakes: a command string assembled from user input, and a SUID bit left on a copy utility.
 
@@ -61,7 +61,7 @@ PORT     STATE SERVICE VERSION
 Service Info: OS: Linux; CPE: cpe:/o:linux:linux_kernel
 ```
 
-`-sC` runs the default NSE scripts, here `http-title` and `http-server-header`. `-sV` guesses service versions, and `-T4` raises scan speed for a local lab. `Werkzeug/3.1.8` is the Flask development server, not nginx or Apache. Apps like this are usually small, with one or two routes, so the page is worth more than directory brute force.
+`-sC` runs the default NSE scripts, here `http-title` and `http-server-header`. `-sV` guesses service versions, and `-T4` raises scan speed for a local lab. `Werkzeug/3.1.8` is the Flask development server, not nginx or Apache. Small Flask apps usually have one or two routes, so the page is worth more than directory brute force.
 
 Port 22 is useless without credentials, so port 5000 is the entry point.
 
@@ -165,7 +165,7 @@ uid=33(www-data) gid=33(www-data) groups=33(www-data)
 
 "Tail" here means the last lines of the `<pre>` block, and the three dots at the start mark dozens of lines that were cut. The full response order is `Imported: x.csv;id`, then the hledger help dump, then the `uid` line. The reason is that the shell runs the `hledger` part first, then runs `id` after the `;`, and both write to the same stdout. If you only read the first lines, use `head`, or truncate the output, the `uid` line never shows up.
 
-The cause of all this is in the app source, readable as `www-data`:
+The cause is in the app source, readable as `www-data`:
 
 ```python
 save_path = os.path.join(UPLOAD_DIR, filename)
@@ -183,13 +183,13 @@ Four things matter in that snippet:
 - `timeout=5` limits every command. Anything slower is cut off, and the app returns `Command ... timed out`.
 - `2>&1` at the end of the command merges hledger stderr into stdout, and the app adds `stdout` to `stderr`, so error messages show up too.
 
-The first attempt in this session used `$(id).csv`, and it looked like a failure:
+Our first attempt used `$(id).csv`, and it looked like a failure:
 
 ```
 filename: $(id).csv
 ```
 
-The file is saved under that literal name first. The shell then substitutes `$(id)` inside the path argument, so the `uid=...` text becomes part of the filename hledger looks for. The command does run, but its output is never printed. All you see is `Imported: $(id).csv` and an hledger failure. That is why the earlier example uses `;id`: the separator makes the second command stand alone instead of becoming part of the path.
+The app saves the file under that literal name first. The shell then substitutes `$(id)` inside the path argument, so the `uid=...` text becomes part of the filename hledger looks for. The shell does run the command, but its output is never printed. All you see is `Imported: $(id).csv` and an hledger failure. That is why the earlier example uses `;id`: the separator makes the second command stand alone instead of becoming part of the path.
 
 Why a payload cannot contain `/`:
 
@@ -223,7 +223,7 @@ def run(cmd, pre="c=$(pwd|cut -c1);"):
 run(sys.argv[1])
 ```
 
-The `payload` line builds the filename from several parts: `x.csv` so `f.save()` succeeds, `1>hmv_out` to drop hledger stdout, `;` to separate commands, `pre` to set up `c`, and `cmd.replace("/", "${c}")` so every `/` in the command is replaced by that variable. `files={"csvfile": (name, content, type)}` is the multipart form. `re.S` lets `.` match newlines, so the whole `<pre>` block is captured, and `timeout=30` on the client keeps the script from hanging.
+The `payload` line builds the filename from several parts. `x.csv` so `f.save()` succeeds, `1>hmv_out` to drop hledger stdout, and `;` to separate commands. `pre` sets up `c`, while `cmd.replace("/", "${c}")` replaces every `/` in the command with that variable. `files={"csvfile": (name, content, type)}` is the multipart form. `re.S` lets `.` match newlines, so the whole `<pre>` block is captured. `timeout=30` on the client keeps the script from hanging.
 
 The helper reads files:
 
@@ -270,7 +270,7 @@ total 12
 -rw-r--r-- 1 www-data www-data     0 Dec  1 22:13 webshell.php
 ```
 
-The `;` separates two commands in one payload. `sudo -n` means do not prompt for a password; if it asks anyway, the account has no passwordless sudo. `-l` lists the sudo rules. `2>&1` merges stderr into stdout, so the sudo refusal is captured and shows in `<pre>`. `ls -la` shows permissions, owner, size, and time. `default.rules` is empty, and `webshell.php` is empty too, so neither helps. `company.journal` only holds sample transactions with no credentials.
+`sudo -n` means do not prompt for a password; if it asks anyway, the account has no passwordless sudo. `-l` lists the sudo rules. `2>&1` merges stderr into stdout, so the sudo refusal is captured and shows in `<pre>`. `ls -la` shows permissions and owner. `default.rules` is empty, and `webshell.php` is empty too, so neither helps. `company.journal` only holds sample transactions with no credentials.
 
 Next is the SUID list. The app cuts every command after five seconds, so `find /` can time out, and the search is aimed at the directories that usually hold binaries:
 
@@ -302,7 +302,7 @@ Identify the file first:
 /usr/local/bin/ledger-archiver: setuid ELF 64-bit LSB pie executable, x86-64, ... not stripped
 ```
 
-The `;` runs two commands in order. `ls -la` shows permissions, owner, size, and time. The `s` in `-rwsr-xr-x` is the setuid bit. When it runs, the process uses effective uid root even though the caller is `www-data`. `file` reads magic bytes to guess the file type, and the result says `setuid`, `ELF 64-bit`, and `not stripped`. A binary that is not stripped keeps function names and strings, which makes it easier to read.
+The `s` in `-rwsr-xr-x` is the setuid bit. When it runs, the process uses effective uid root even though the caller is `www-data`. `file` reads magic bytes to guess the file type, and the result says `setuid`, `ELF 64-bit`, and `not stripped`. A binary that is not stripped keeps function names and strings, which makes it easier to read.
 
 The file is not stripped, so its strings are still readable:
 
@@ -317,11 +317,11 @@ write
 Archived %s -> %s
 ```
 
-`strings -n 5` prints runs of at least five printable characters. The `|` sends the result to `head -20`, which prints the first 20 lines so the output stays short. The `Usage` line explains the interface: a source file and a destination file. `open source`, `open destination`, and `write` show the body only opens two files and copies the content.
+`strings -n 5` prints runs of at least five printable characters. The `|` sends the result to `head -20`, which prints the first 20 lines so the output stays short. The `Usage` line explains the interface: a source file and a destination file. The strings `open source`, `open destination`, and `write` show that the program only opens two files and copies the data.
 
-The flag paths do not come from the binary. They come from the earlier enumeration: `/etc/passwd` gives `finance` a home at `/home/finance`, and the standard layout of `user.txt` in the user home and `root.txt` in `/root` was assumed, as in the other write-ups in this repo. A `cat /home/finance/user.txt` attempt as `www-data` returned `Permission denied`, so the content could not be read. The SUID binary opens that path with root rights, and the copy containing the flag confirms the assumption. If the path were wrong, `ledger-archiver` would fail to open the source and produce nothing.
+The flag paths do not come from the binary. They come from the earlier enumeration: `/etc/passwd` gives `finance` a home at `/home/finance`. We assumed the standard layout of `user.txt` in the user home and `root.txt` in `/root`, as in the other write-ups in this repo. A `cat /home/finance/user.txt` attempt as `www-data` returned `Permission denied`, so the content could not be read. The SUID binary opens that path with root rights, and the copy containing the flag confirms the assumption. If the path were wrong, `ledger-archiver` would fail to open the source and produce nothing.
 
-There is no path validation. The source can be any file, and so can the destination. Because the binary runs as root, both are opened with root rights:
+There is no path validation: the source and destination can be any file. Because the binary runs as root, both are opened with root rights:
 
 ```bash
 ┌──(nothspec㉿Nothspec)-[~]
@@ -340,7 +340,7 @@ HMV{root-9726255eec083aa56dc0449a21b33190}
 
 The `;` separates three commands: copy, check the copy's permissions, then read it. The `user.txt` copy is `-rw-r--r--`, owned by root with group `www-data`, so `www-data` can read it. The same binary opens the destination with `write` as root, so the write side is just as dangerous; only the read side is used here.
 
-To tidy up, the copies in `/tmp` are owned by root, so `www-data` cannot remove them. Remove them as root. Other temporary files from the helper (`hmv_out` and the payload files under `data/`) can be deleted through the same channel as `www-data`.
+The copies in `/tmp` are owned by root, so `www-data` cannot remove them. Remove them as root. Other temporary files from the helper (`hmv_out` and the payload files under `data/`) can be deleted through the same channel as `www-data`.
 
 ## 6. Flags
 

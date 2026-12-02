@@ -11,7 +11,7 @@
 
 Port 5000 menjalankan aplikasi Flask bernama SimpleLedger yang membungkus CLI akuntansi `hledger 1.32.3`. Halamannya punya dua form: upload CSV dan laporan saldo. Nama file dari form upload disisipkan apa adanya ke string command yang dieksekusi dengan `subprocess.run(..., shell=True)`, jadi satu karakter `;` di nama file sudah cukup untuk menjalankan perintah sebagai `www-data`. Route laporan tidak punya masalah yang sama karena memakai arg list dan regex.
 
-Dari `www-data`, `/etc/passwd` menunjukkan user `finance` dengan home bermode `700`. Journal, rules, dan crontab tidak menyimpan password. Jalur ke root datang dari `/usr/local/bin/ledger-archiver`, binary SUID yang menyalin file sumber ke file tujuan tanpa memeriksa path. Binary itu dipakai untuk menyalin `user.txt` milik `finance` dan `/root/root.txt` sebagai root.
+Dari `www-data`, `/etc/passwd` menunjukkan user `finance` dengan home bermode `700`. File `company.journal`, `default.rules`, dan crontab tidak menyimpan password. Jalur ke root datang dari `/usr/local/bin/ledger-archiver`, binary SUID yang menyalin file sumber ke file tujuan tanpa memeriksa path. Binary itu dipakai untuk menyalin `user.txt` milik `finance` dan `/root/root.txt` sebagai root.
 
 Jalur ini tidak memakai CVE. Dua kesalahannya murni ada di kode aplikasi dan konfigurasi: string command yang dirakit dari input user, dan bit SUID yang tertinggal di utilitas copy.
 
@@ -40,7 +40,7 @@ PORT   STATE SERVICE
 Nmap done: 256 IP addresses (256 hosts up) scanned in 2.47 seconds
 ```
 
-Setiap flag punya tugas sendiri. `-Pn` mematikan host discovery, jadi nmap tetap memeriksa host yang tidak menjawab ping. Karena semua alamat dianggap hidup, sinyal yang sebenarnya adalah port 22 yang terbuka. `-n` melewati resolusi DNS supaya sapuan 256 alamat tidak lambat. `-p22` hanya memeriksa port 22, dan `--open` menyembunyikan port tertutup agar hasilnya singkat. `192.168.1.0/24` berarti 256 alamat di subnet yang sama.
+Setiap flag punya fungsi sendiri. `-Pn` mematikan host discovery, jadi nmap tetap memeriksa host yang tidak menjawab ping. Karena semua alamat dianggap hidup, sinyal yang sebenarnya adalah port 22 yang terbuka. `-n` melewati resolusi DNS supaya sapuan 256 alamat tidak lambat. `-p22` hanya memeriksa port 22, dan `--open` menyembunyikan port tertutup agar hasilnya singkat. `192.168.1.0/24` berarti 256 alamat di subnet yang sama.
 
 Scan ini hanya membuktikan bahwa `192.168.1.7` hidup. Port lain belum terlihat, dan kebiasaan yang lebih aman adalah memindai seluruh port dengan `-p-`. Di mesin ini port 5000 baru muncul di scan berikutnya.
 
@@ -61,7 +61,7 @@ PORT     STATE SERVICE VERSION
 Service Info: OS: Linux; CPE: cpe:/o:linux:linux_kernel
 ```
 
-`-sC` menjalankan script NSE default, di sini `http-title` dan `http-server-header`. `-sV` menebak versi service, dan `-T4` menaikkan kecepatan scan untuk lab lokal. Versi `Werkzeug/3.1.8` adalah server development bawaan Flask, bukan nginx atau Apache. Aplikasi seperti ini biasanya kecil, hanya punya satu atau dua route, jadi halamannya lebih berharga daripada brute force direktori.
+`-sC` menjalankan script NSE default, di sini `http-title` dan `http-server-header`. `-sV` menebak versi service, dan `-T4` menaikkan kecepatan scan untuk lab lokal. Versi `Werkzeug/3.1.8` adalah server development bawaan Flask, bukan nginx atau Apache. Aplikasi Flask kecil biasanya hanya punya satu atau dua route, jadi halamannya lebih berharga daripada brute force direktori.
 
 Port 22 belum berguna tanpa kredensial, jadi port 5000 adalah pintu masuk.
 
@@ -103,7 +103,7 @@ Body 6457 byte terlalu panjang untuk dibaca di terminal, jadi simpan ke file lal
   <input type="text" name="filter" id="filter" placeholder="e.g. acct:bank">
 ```
 
-Komentar TODO itu menyebut dua hal sekaligus: nama file upload dipakai di command `hledger import`, dan belum ada sanitasi. Artinya nama file yang kita kirim kemungkinan besar masuk ke command line. Footer halaman juga menyebut `hledger 1.32.3`, jadi program yang dijalankan di belakangnya sudah diketahui sebelum kita masuk.
+Komentar TODO itu menyebut dua hal sekaligus: nama file upload dipakai di command `hledger import`, dan belum ada sanitasi. Artinya nama file yang kita kirim kemungkinan besar masuk ke command line. Footer halaman juga menyebut `hledger 1.32.3`, jadi program yang dijalankan di belakangnya sudah diketahui sebelum mendapat shell.
 
 <img src="image.png" alt="Halaman SimpleLedger di 192.168.1.7:5000 dengan form Import transactions dan Generate report" width="100%">
 
@@ -165,7 +165,7 @@ uid=33(www-data) gid=33(www-data) groups=33(www-data)
 
 Kata "ekor" di sini berarti baris-baris terakhir dari isi `<pre>`, dan tiga titik di awal kutipan menandai bahwa puluhan baris sebelumnya dipotong. Urutan lengkap responsnya: `Imported: x.csv;id`, lalu dump help hledger, lalu baris `uid`. Penyebabnya, shell menjalankan bagian `hledger` lebih dulu sampai selesai, baru menjalankan `id` setelah `;`, dan keduanya menulis ke stdout yang sama. Kalau kamu hanya membaca baris-baris awal, memakai `head`, atau memotong output, baris `uid` tidak akan terlihat.
 
-Penyebab semuanya ada di source aplikasi yang bisa dibaca sebagai `www-data`:
+Penyebabnya ada di source aplikasi, yang bisa dibaca sebagai `www-data`:
 
 ```python
 save_path = os.path.join(UPLOAD_DIR, filename)
@@ -183,13 +183,13 @@ Empat hal penting dari potongan itu:
 - `timeout=5` membatasi setiap perintah. Perintah yang lebih lama dari lima detik dipotong, dan aplikasi mengembalikan pesan `Command ... timed out`.
 - `2>&1` di akhir command menggabungkan stderr hledger ke stdout, dan aplikasi menjumlahkan `stdout` dengan `stderr`, jadi pesan error ikut tampil.
 
-Percobaan pertama di sesi ini memakai `$(id).csv`, dan hasilnya terlihat gagal:
+Percobaan pertama kami memakai `$(id).csv`, dan hasilnya terlihat gagal:
 
 ```
 nama file: $(id).csv
 ```
 
-File disimpan dulu dengan nama literal itu. Setelah itu shell mengganti `$(id)` di dalam argumen path, sehingga teks `uid=...` menjadi bagian nama file yang dicari hledger. Perintahnya tetap dieksekusi, tetapi hasilnya tidak pernah dicetak. Yang terlihat hanya `Imported: $(id).csv` dan kegagalan hledger. Karena itu `;id` dipakai di contoh sebelumnya: pemisah itu membuat perintah kedua berdiri sendiri, bukan menjadi bagian dari path.
+Aplikasi menyimpan file dengan nama literal itu lebih dulu. Setelah itu shell mengganti `$(id)` di dalam argumen path, sehingga teks `uid=...` menjadi bagian nama file yang dicari hledger. Shell tetap menjalankan perintahnya, tetapi hasilnya tidak pernah dicetak. Yang terlihat hanya `Imported: $(id).csv` dan kegagalan hledger. Karena itu `;id` dipakai di contoh sebelumnya: pemisah itu membuat perintah kedua berdiri sendiri, bukan menjadi bagian dari path.
 
 Kenapa payload tidak boleh mengandung `/`:
 
@@ -223,7 +223,7 @@ def run(cmd, pre="c=$(pwd|cut -c1);"):
 run(sys.argv[1])
 ```
 
-Baris `payload` menyusun nama file dari beberapa bagian: `x.csv` supaya `f.save()` berhasil, `1>hmv_out` untuk membuang stdout hledger, `;` untuk memisahkan perintah, `pre` untuk menyiapkan `c`, dan `cmd.replace("/", "${c}")` supaya setiap `/` di perintah diganti dengan variabel tadi. `files={"csvfile": (nama, isi, tipe)}` adalah bentuk multipart. `re.S` membuat `.` juga cocok dengan newline, jadi seluruh isi `<pre>` ikut tertangkap, dan `timeout=30` di sisi client mencegah script menggantung.
+Baris `payload` menyusun nama file dari beberapa bagian. `x.csv` supaya `f.save()` berhasil, `1>hmv_out` untuk membuang stdout hledger, dan `;` untuk memisahkan perintah. `pre` menyiapkan `c`, sedangkan `cmd.replace("/", "${c}")` mengganti setiap `/` di perintah dengan variabel itu. `files={"csvfile": (nama, isi, tipe)}` adalah bentuk multipart. `re.S` membuat `.` juga cocok dengan newline, jadi seluruh isi `<pre>` ikut tertangkap. `timeout=30` di sisi client mencegah script menggantung.
 
 Helper dipakai untuk membaca file:
 
@@ -270,7 +270,7 @@ total 12
 -rw-r--r-- 1 www-data www-data     0 Dec  1 22:13 webshell.php
 ```
 
-`;` memisahkan dua perintah di dalam satu payload. `sudo -n` berarti jangan minta password; kalau tetap diminta, akun ini tidak punya sudo tanpa password. `-l` menampilkan daftar izin sudo. `2>&1` menggabungkan stderr ke stdout, sehingga pesan penolakan sudo ikut tertangkap dan tampil di `<pre>`. `ls -la` memperlihatkan izin, pemilik, ukuran, dan waktu file. `default.rules` kosong, dan `webshell.php` juga kosong, jadi tidak ada yang bisa dipakai dari situ. Isi `company.journal` hanya transaksi contoh tanpa kredensial.
+`sudo -n` berarti jangan minta password; kalau tetap diminta, akun ini tidak punya sudo tanpa password. `-l` menampilkan daftar izin sudo. `2>&1` menggabungkan stderr ke stdout, sehingga pesan penolakan sudo ikut tertangkap dan tampil di `<pre>`. `ls -la` memperlihatkan izin dan pemilik file. `default.rules` kosong, dan `webshell.php` juga kosong, jadi tidak ada yang bisa dipakai dari situ. Isi `company.journal` hanya transaksi contoh tanpa kredensial.
 
 Berikutnya daftar binary SUID. Karena aplikasi memotong perintah setelah lima detik, `find /` bisa timeout, jadi pencarian diarahkan ke direktori yang biasanya menyimpan binary:
 
@@ -302,7 +302,7 @@ Kenali file-nya dulu:
 /usr/local/bin/ledger-archiver: setuid ELF 64-bit LSB pie executable, x86-64, ... not stripped
 ```
 
-`;` menjalankan dua perintah berurutan. `ls -la` menunjukkan izin, pemilik, ukuran, dan waktu. Huruf `s` di `-rwsr-xr-x` adalah bit setuid. Saat dijalankan, prosesnya memakai effective uid root walaupun pemanggilnya `www-data`. `file` membaca magic bytes untuk menebak tipe file, dan hasilnya menyebut `setuid`, `ELF 64-bit`, serta `not stripped`. Binary yang tidak di-strip menyisakan nama fungsi dan string, jadi isinya lebih mudah dibaca.
+Huruf `s` di `-rwsr-xr-x` adalah bit setuid. Saat dijalankan, prosesnya memakai effective uid root walaupun pemanggilnya `www-data`. `file` membaca magic bytes untuk menebak tipe file, dan hasilnya menyebut `setuid`, `ELF 64-bit`, serta `not stripped`. Binary yang tidak di-strip menyisakan nama fungsi dan string, jadi isinya lebih mudah dibaca.
 
 File-nya tidak di-strip, jadi string di dalamnya masih terbaca:
 
@@ -317,11 +317,11 @@ write
 Archived %s -> %s
 ```
 
-`strings -n 5` menampilkan rangkaian karakter minimal lima huruf. Tanda `|` menyalurkan hasilnya ke `head -20`, yang mencetak 20 baris pertama supaya output tidak penuh. Pesan `Usage` menjelaskan pemakaiannya: binary menerima file sumber dan file tujuan. Pesan `open source`, `open destination`, dan `write` menunjukkan isinya hanya membuka dua file lalu menyalin isinya.
+`strings -n 5` menampilkan rangkaian karakter minimal lima huruf. Tanda `|` menyalurkan hasilnya ke `head -20`, yang mencetak 20 baris pertama supaya output tidak penuh. Pesan `Usage` menjelaskan pemakaiannya: binary menerima file sumber dan file tujuan. String `open source`, `open destination`, dan `write` menunjukkan bahwa program hanya membuka dua file lalu menyalin data.
 
-Path flag tidak muncul dari binary. Sumbernya dari enumerasi sebelumnya: `/etc/passwd` memberi home `finance` di `/home/finance`, lalu diasumsikan lokasi standar `user.txt` di home user dan `root.txt` di `/root`, sama seperti dua write-up lain di repo ini. Percobaan `cat /home/finance/user.txt` sebagai `www-data` dijawab `Permission denied`, jadi isinya belum bisa dibaca. Binary SUID dipakai untuk membuka path itu dengan hak root, dan salinan yang berisi flag sekaligus memastikan asumsinya benar. Kalau path salah, `ledger-archiver` gagal membuka sumber dan tidak menghasilkan apa pun.
+Path flag tidak berasal dari binary. Path itu datang dari enumerasi sebelumnya: `/etc/passwd` memberi home `finance` di `/home/finance`. Kita lalu mengasumsikan lokasi standar `user.txt` di home user dan `root.txt` di `/root`, seperti write-up lain di repo ini. Percobaan `cat /home/finance/user.txt` sebagai `www-data` dijawab `Permission denied`, jadi isinya belum bisa dibaca. Binary SUID dipakai untuk membuka path itu dengan hak root, dan salinan yang berisi flag sekaligus memastikan asumsinya benar. Kalau path salah, `ledger-archiver` gagal membuka sumber dan tidak menghasilkan apa pun.
 
-Tidak ada validasi path. Sumbernya bisa file apa pun, tujuannya juga. Karena binary berjalan sebagai root, keduanya dibuka dengan hak root:
+Tidak ada validasi path: sumber dan tujuan bisa file apa pun. Karena binary berjalan sebagai root, keduanya dibuka dengan hak root:
 
 ```bash
 ┌──(nothspec㉿Nothspec)-[~]
@@ -340,7 +340,7 @@ HMV{root-9726255eec083aa56dc0449a21b33190}
 
 `;` memisahkan tiga perintah: menyalin, memeriksa izin salinan, lalu membaca salinan. Salinan `user.txt` tercatat `-rw-r--r--` milik root dengan grup `www-data`, jadi `www-data` bisa membacanya. Binary yang sama juga membuka file tujuan dengan `write` sebagai root, jadi sisi tulisnya sama berbahayanya; di sini hanya sisi baca yang dipakai.
 
-Kalau ingin merapikan, file salinan di `/tmp` dimiliki root sehingga tidak bisa dihapus `www-data`. Hapus sebagai root. File sementara lain yang dibuat helper (`hmv_out` dan file payload di `data/`) bisa dihapus lewat channel yang sama sebagai `www-data`.
+File salinan di `/tmp` dimiliki root, jadi `www-data` tidak bisa menghapusnya. Hapus sebagai root. File sementara lain yang dibuat helper (`hmv_out` dan file payload di `data/`) bisa dihapus lewat channel yang sama sebagai `www-data`.
 
 ## 6. Flags
 
